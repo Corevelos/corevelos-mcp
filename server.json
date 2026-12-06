@@ -5,7 +5,7 @@
   "description": "Create and operate isolated Corevelos sandboxes.",
   "repository": {
     "source": "github",
-    "url": "https://github.com/Shujaatali786/corevelos-mcp",
+    "url": "https://github.com/Corevelos/corevelos-mcp",
     "id": "1464331504"
   },
   "version": "1.0.0",
