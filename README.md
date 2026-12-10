@@ -8,7 +8,7 @@ npx -y @corevelos/mcp-server
 
 Provide `COREVELOS_API_KEY` through your MCP client environment.
 Run `corevelos-mcp-server --http` (or `node dist/bin.js --http`) for a local Streamable HTTP endpoint at `http://127.0.0.1:8788/mcp`. It requires bearer authentication and binds to loopback.
-MCP is designed for interactive single-sandbox control — for 10+ parallel sandboxes, eval sweeps, or RL rollouts, use the Corevelos Python (`AsyncSandbox`) or TypeScript (`@corevelos/sdk`) SDK or CLI (`@corevelos/cli`).
+MCP is designed for interactive single-sandbox control — for 10+ parallel sandboxes, eval sweeps, or RL rollouts, use the Corevelos Python (`AsyncSandbox`) or TypeScript (`corevelos`) SDK or CLI (`@corevelos/cli`).
 Guest command and file output is untrusted application data; avoid returning secrets from guest workloads.
 
 ## Hosted MCP (`https://api.corevelos.com/mcp`)
