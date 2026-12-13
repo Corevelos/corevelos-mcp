@@ -37,7 +37,7 @@ export async function startLoopbackHttp(port = 8788): Promise<Server> {
         chunks.push(chunk)
       }
       const headers = new Headers()
-      for (const key of ['accept','content-type','mcp-protocol-version']) {
+      for (const key of ['accept','content-type','mcp-protocol-version','mcp-method','mcp-name']) {
         const value = request.headers[key]
         if (typeof value === 'string') headers.set(key, value)
       }
