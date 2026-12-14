@@ -35,8 +35,29 @@ const SkillsGetResultSchema = z.object({
 })
 
 test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 skills + fallbacks', async () => {
-  const mock = createServer((req, res) => {
+  const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    if (req.url === '/api/v1/databases' && req.method === 'POST') {
+      res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
+        id: 'db_1234567890', name: 'demo', state: 'running',
+        connection: {
+          host: 'demo.db.corevelos.com',
+          password: 'super-secret-db-password',
+          directUri: 'postgresql://corevelos_admin:super-secret-db-password@demo.db.corevelos.com:5432/app',
+          directUriMasked: 'postgresql://corevelos_admin:********@demo.db.corevelos.com:5432/app',
+        },
+      }))
+      return
+    }
+    if (req.url === '/api/v1/databases/db_1234567890/studio/query' && req.method === 'POST') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        command: 'SELECT', columns: [{ name: 'ok', dataTypeId: 23 }], rows: [{ ok: 1 }],
+        rowCount: 1, truncated: false, durationMs: 1,
+      }))
+      return
+    }
     assert.match(req.url, /^\/api\/v1\/sandboxes\?limit=/)
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
       sandboxes: [{ sandboxId: 'fixture-vm', state: 'running', trafficAccessToken: 'sensitive-output', metadata: { hidden: 'sensitive-output' } }],
@@ -58,18 +79,28 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.equal(caps.extensions['io.modelcontextprotocol/skills']?.directoryRead, undefined)
 
     const names = (await client.listTools()).tools.map(tool => tool.name)
-    assert.equal(names.length, 9)
+    assert.equal(names.length, 17)
     assert.ok(names.includes('list_skills'))
     assert.ok(names.includes('get_skill'))
+    assert.ok(names.includes('create_database'))
+    assert.ok(names.includes('run_database_sql'))
 
     const result = await client.callTool({ name: 'list_sandboxes', arguments: { limit: 1 } })
     const text = JSON.stringify(result)
     assert.match(text, /fixture-vm/)
     assert.doesNotMatch(text, /dummy-token|sensitive-output/)
 
+    // Managed PostgreSQL create_database scrubs plaintext password/URIs and run_database_sql executes cleanly
+    const dbCreate = await client.callTool({ name: 'create_database', arguments: { name: 'demo' } })
+    const dbText = JSON.stringify(dbCreate)
+    assert.match(dbText, /db_1234567890/)
+    assert.doesNotMatch(dbText, /super-secret-db-password/)
+    const dbQuery = await client.callTool({ name: 'run_database_sql', arguments: { databaseId: 'db_1234567890', sql: 'SELECT 1 AS ok', readOnly: true } })
+    assert.equal(JSON.parse(dbQuery.content[0].text).rows[0].ok, 1)
+
     // SEP-2640 skills/list + exact byte-size / SHA-256 parity on every skill:// resource
     const listed = await client.request({ method: 'skills/list', params: {} }, SkillsListResultSchema)
-    assert.equal(listed.skills.length, 10)
+    assert.equal(listed.skills.length, 11)
     assert.equal(listed.cacheScope, 'public')
     let totalResources = 0
     for (const skill of listed.skills) {
@@ -86,7 +117,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
         assert.equal(digest, res.digest, `Digest mismatch for ${res.uri}`)
       }
     }
-    assert.equal(totalResources, 21)
+    assert.equal(totalResources, 23)
 
     // SEP-2640 skills/get + unknown URI -32602
     const got = await client.request(
@@ -102,7 +133,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     // Pre-SEP-2640 fallback tools
     const fallbackList = await client.callTool({ name: 'list_skills', arguments: {} })
     const parsedList = JSON.parse(fallbackList.content[0].text)
-    assert.equal(parsedList.skills.length, 10)
+    assert.equal(parsedList.skills.length, 11)
 
     const fallbackGet = await client.callTool({
       name: 'get_skill',
@@ -150,7 +181,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.2.0')
+    assert.equal(initJson.result.serverInfo.version, '1.3.0')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {
@@ -161,7 +192,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(listRes.status, 200)
     const listJson = await parseResponse(listRes)
     assert.equal(listJson.result.resultType, 'complete')
-    assert.equal(listJson.result.skills.length, 10)
+    assert.equal(listJson.result.skills.length, 11)
   } finally {
     http.closeAllConnections()
     await new Promise(resolve => http.close(resolve))

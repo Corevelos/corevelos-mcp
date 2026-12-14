@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-14)
+
+- Added the `databases` tool group for Managed PostgreSQL 17 (`list_databases`, `get_database`, `create_database`, `pause_database`, `resume_database`, `list_database_tables`, `run_database_sql`, `delete_database`) with automatic plaintext password/URI scrubbing.
+- Added unlimited lifetime (`timeoutSeconds: -1`) and `backend` (`xfs`/`s3`/`jfs`/`cubestor`) input support on `create_sandbox`.
+- Updated bundled `SEP-2640` Agent Skills to all 11 canonical Corevelos skills (23 files, including `corevelos-databases`).
+- Updated `server.json` version to `1.3.0`.
+
 ## 1.2.0 (2026-12-12)
 
 - Implemented the official `SEP-2640` (`io.modelcontextprotocol/skills`) extension (`skills/list`, `skills/get`, and `skill://` `resources/read` with exact byte sizes, SHA-256 digests, and verbatim frontmatter) backed by the 10 bundled canonical Corevelos Agent Skills.

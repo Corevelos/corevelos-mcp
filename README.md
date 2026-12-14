@@ -29,7 +29,7 @@ VS Code remote configuration:
 
 ## Agent Skills (`SEP-2640` + fallback)
 
-This server bundles and serves the 10 canonical Corevelos [Agent Skills](https://agentskills.io) directly over MCP:
+This server bundles and serves all 11 canonical Corevelos [Agent Skills](https://agentskills.io) (including `corevelos-databases`) directly over MCP:
 - **Native `SEP-2640` (`io.modelcontextprotocol/skills`):** advertises `capabilities.resources` and `capabilities.extensions["io.modelcontextprotocol/skills"]`, implements `skills/list` and `skills/get` (verbatim YAML frontmatter + exact UTF-8 byte sizes and lowercase `sha256:{hex}` digests), and serves every file over `skill://<name>/<path>` via `resources/read`.
 - **Fallback tools:** exposes read-only `list_skills` and `get_skill` tools for MCP hosts that do not yet support `SEP-2640`.
 - **Standalone install:** `npx skills add Corevelos/skills` or `corevelos skills install`.
