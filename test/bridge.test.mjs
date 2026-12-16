@@ -181,7 +181,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.3.0')
+    assert.equal(initJson.result.serverInfo.version, '1.3.1')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {

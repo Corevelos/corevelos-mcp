@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-16)
+
+- Send `X-Corevelos-Client: corevelos-mcp/1.3.1` and `User-Agent` headers on all outbound Corevelos API calls.
+- Updated `server.json` and MCP `serverInfo.version` to `1.3.1`.
+
 ## 1.3.0 (2026-12-14)
 
 - Added the `databases` tool group for Managed PostgreSQL 17 (`list_databases`, `get_database`, `create_database`, `pause_database`, `resume_database`, `list_database_tables`, `run_database_sql`, `delete_database`) with automatic plaintext password/URI scrubbing.
