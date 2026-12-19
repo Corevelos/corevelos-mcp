@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 (2026-12-19)
+
+- Added the `byoc` tool group with 13 Self-Serve BYOC Nodes tools (`byoc_summary`, `byoc_pricing_preview`, `byoc_list_nodes`, `byoc_get_node`, `byoc_list_invoices`, `byoc_list_sandboxes`, `byoc_create_sandbox`, `byoc_run_command`, `byoc_read_file`, `byoc_write_file`, `byoc_pause_sandbox`, `byoc_resume_sandbox`, `byoc_kill_sandbox`).
+- Updated `server.json`, MCP `serverInfo.version`, `X-Corevelos-Client`, and `User-Agent` headers to `1.4.0` (`corevelos-mcp/1.4.0`).
+
 ## 1.3.1 (2026-12-16)
 
 - Send `X-Corevelos-Client: corevelos-mcp/1.3.1` and `User-Agent` headers on all outbound Corevelos API calls.
