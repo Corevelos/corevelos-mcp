@@ -37,7 +37,7 @@ const SkillsGetResultSchema = z.object({
 test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 skills + fallbacks', async () => {
   const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
-    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.4.0')
+    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.5.0')
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null
@@ -97,6 +97,14 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       }))
       return
     }
+    if (req.url === '/api/v1/hosting/github/port-suggestion' && req.method === 'POST') {
+      assert.equal(body?.source?.kind, 'github')
+      assert.equal(body?.source?.repository, 'acme/app')
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        kind: 'expose', port: 4000, detection: { builder: 'dockerfile', envKeys: ['API_KEY'] },
+      }))
+      return
+    }
     assert.match(req.url, /^\/api\/v1\/sandboxes\?limit=/)
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
       sandboxes: [{ sandboxId: 'fixture-vm', state: 'running', trafficAccessToken: 'sensitive-output', metadata: { hidden: 'sensitive-output' } }],
@@ -118,7 +126,10 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.equal(caps.extensions['io.modelcontextprotocol/skills']?.directoryRead, undefined)
 
     const names = (await client.listTools()).tools.map(tool => tool.name)
-    assert.equal(names.length, 30)
+    assert.equal(names.length, 49)
+    assert.ok(names.includes('deploy_hosted_service'))
+    assert.ok(names.includes('suggest_github_port'))
+    assert.ok(names.includes('set_hosted_service_source'))
     assert.ok(names.includes('list_skills'))
     assert.ok(names.includes('get_skill'))
     assert.ok(names.includes('create_database'))
@@ -154,9 +165,19 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     const byocKill = await client.callTool({ name: 'byoc_kill_sandbox', arguments: { sandboxId: 'sbx_byoc_1' } })
     assert.equal(JSON.parse(byocKill.content[0].text).killed, true)
 
+    // Hosting GitHub port detection tool sends nested source payload
+    const ghPort = await client.callTool({
+      name: 'suggest_github_port',
+      arguments: {
+        projectId: 'prj_1',
+        source: { kind: 'github', repository: 'acme/app', ref: 'main' },
+      },
+    })
+    assert.equal(JSON.parse(ghPort.content[0].text).port, 4000)
+
     // SEP-2640 skills/list + exact byte-size / SHA-256 parity on every skill:// resource
     const listed = await client.request({ method: 'skills/list', params: {} }, SkillsListResultSchema)
-    assert.equal(listed.skills.length, 11)
+    assert.equal(listed.skills.length, 13)
     assert.equal(listed.cacheScope, 'public')
     let totalResources = 0
     for (const skill of listed.skills) {
@@ -173,7 +194,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
         assert.equal(digest, res.digest, `Digest mismatch for ${res.uri}`)
       }
     }
-    assert.equal(totalResources, 23)
+    assert.equal(totalResources, 26)
 
     // SEP-2640 skills/get + unknown URI -32602
     const got = await client.request(
@@ -189,7 +210,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     // Pre-SEP-2640 fallback tools
     const fallbackList = await client.callTool({ name: 'list_skills', arguments: {} })
     const parsedList = JSON.parse(fallbackList.content[0].text)
-    assert.equal(parsedList.skills.length, 11)
+    assert.equal(parsedList.skills.length, 13)
 
     const fallbackGet = await client.callTool({
       name: 'get_skill',
@@ -237,7 +258,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.4.0')
+    assert.equal(initJson.result.serverInfo.version, '1.5.0')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {
@@ -248,7 +269,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(listRes.status, 200)
     const listJson = await parseResponse(listRes)
     assert.equal(listJson.result.resultType, 'complete')
-    assert.equal(listJson.result.skills.length, 11)
+    assert.equal(listJson.result.skills.length, 13)
   } finally {
     http.closeAllConnections()
     await new Promise(resolve => http.close(resolve))

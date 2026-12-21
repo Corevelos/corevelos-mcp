@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (2026-12-21)
+
+- Added 19 App Hosting & Deploy from GitHub tools (`hosting` group): `list_hosted_services`, `get_hosted_service`, `create_hosted_service`, `deploy_hosted_service`, `redeploy_hosted_service`, `list_hosted_releases`, `get_hosted_release`, `get_hosted_release_logs`, `get_hosted_build_logs`, `retry_hosted_runtime`, `rollback_hosted_release`, `cancel_hosted_release`, `set_hosted_service_source`, `delete_hosted_service_source`, `list_github_installations`, `list_github_repositories`, `list_github_branches`, `inspect_public_github_repo`, and `suggest_github_port` (with typed GitHub source schemas; keeps OAuth callback and long-blocking waits out of MCP).
+- Updated bundled Agent Skills to all 13 canonical skills (26 files), adding `corevelos-desktop`, `corevelos-byoc`, and `corevelos-hosting/references/github-deploy-workflow.md`.
+- Bumped default `X-Corevelos-Client` / `User-Agent` header and `serverInfo.version` to `1.5.0`.
+
 ## 1.4.0 (2026-12-19)
 
 - Added the `byoc` tool group with 13 Self-Serve BYOC Nodes tools (`byoc_summary`, `byoc_pricing_preview`, `byoc_list_nodes`, `byoc_get_node`, `byoc_list_invoices`, `byoc_list_sandboxes`, `byoc_create_sandbox`, `byoc_run_command`, `byoc_read_file`, `byoc_write_file`, `byoc_pause_sandbox`, `byoc_resume_sandbox`, `byoc_kill_sandbox`).
