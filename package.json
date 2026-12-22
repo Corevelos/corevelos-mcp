@@ -36,5 +36,23 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Corevelos/corevelos-mcp.git"
-  }
+  },
+  "homepage": "https://github.com/Corevelos/corevelos-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Corevelos/corevelos-mcp/issues"
+  },
+  "keywords": [
+    "corevelos",
+    "mcp",
+    "model-context-protocol",
+    "sandbox",
+    "microvm",
+    "kvm",
+    "ai-agents",
+    "agent-skills",
+    "claude",
+    "cursor",
+    "byoc",
+    "postgresql"
+  ]
 }

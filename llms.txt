@@ -3,3 +3,6 @@
 - [Local bridge and remote configuration](README.md)
 - [Remote registry metadata](server.json)
 - [Private vulnerability reporting](SECURITY.md)
+- [Corevelos control plane (GitHub)](https://github.com/Corevelos/Corevelos)
+- [Corevelos MicroVM runtime (GitHub)](https://github.com/Corevelos/Corevelos-runtime)
+- [Corevelos website & docs](https://corevelos.com/docs/sdk-cli)
