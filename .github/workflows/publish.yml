@@ -23,3 +23,5 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
