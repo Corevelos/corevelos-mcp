@@ -36,7 +36,14 @@ const SkillsGetResultSchema = z.object({
 
 test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 skills + fallbacks', async () => {
   const sshSandboxId = 'sbx_ssh_1'
-  const sshTokenValue = 'ssh_tok_one_time_secret'
+  const sshLegacyToken = 'ssh_tok_legacy_one_time_secret'
+  const sshPrivateKey = '-----BEGIN OPENSSH PRIVATE KEY-----\nZmFrZS1tY3AtdGVzdC1rZXk=\n-----END OPENSSH PRIVATE KEY-----\n'
+  const sshProxyCommand = `corevelos sandbox ssh-proxy ${sshSandboxId}`
+  const sshHost = `8081-${sshSandboxId}.ssh.corevelos.com`
+  const sshAccess = {
+    domain: 'ssh.corevelos.com', wsPort: 8081, publicPort: 443,
+    username: 'root', proxyCommand: sshProxyCommand,
+  }
   const sshPublicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDummyKeyForMcpTestOnly000000000000000000'
   const sshTokenRecord = {
     id: 'tok_1', sandboxId: sshSandboxId, label: 'laptop',
@@ -72,8 +79,8 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
   const ciSetBodies = []
   const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
-    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.7.0')
-    assert.equal(req.headers['user-agent'], 'corevelos-mcp/1.7.0')
+    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.8.0')
+    assert.equal(req.headers['user-agent'], 'corevelos-mcp/1.8.0')
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null
@@ -231,11 +238,13 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
         record: {
           ...sshTokenRecord, token: 'leaked-record-token', authorization: 'Bearer dummy-token', password: 'guest-password',
         },
-        token: sshTokenValue,
-        host: 'ssh.corevelos.com',
-        port: 2222,
-        username: sshTokenValue,
-        command: `ssh -p 2222 ${sshTokenValue}@ssh.corevelos.com`,
+        privateKey: sshPrivateKey,
+        host: sshHost,
+        port: 443,
+        username: 'root',
+        proxyCommand: sshProxyCommand,
+        command: `corevelos sandbox ssh ${sshSandboxId}`,
+        token: sshLegacyToken,
         authorization: 'Bearer dummy-token',
         password: 'guest-password',
       }))
@@ -244,7 +253,8 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-tokens` && req.method === 'GET') {
       assert.equal(body, null)
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-        items: [{ ...sshTokenRecord, token: 'never-return-token', authorization: 'Bearer dummy-token' }],
+        items: [{ ...sshTokenRecord, token: 'never-return-token', privateKey: 'never-return-private-key', authorization: 'Bearer dummy-token' }],
+        sshAccess: { ...sshAccess, secretInternal: 'access-secret' },
         gateway: { host: 'ssh.corevelos.com', port: 2222, secretInternal: 'gateway-secret' },
         authorization: 'Bearer dummy-token',
       }))
@@ -270,9 +280,11 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
         record: {
           ...sshKeyRecord, privateKey: 'never-expose-private-key', publicKey: sshPublicKey, authorization: 'Bearer dummy-token',
         },
-        host: 'ssh.corevelos.com',
-        port: 2222,
-        username: sshSandboxId,
+        host: sshHost,
+        port: 443,
+        username: 'root',
+        proxyCommand: sshProxyCommand,
+        command: `ssh -i ~/.ssh/id_ed25519 -o ProxyCommand='${sshProxyCommand}' root@${sshSandboxId}`,
         authorization: 'Bearer dummy-token',
         password: 'guest-password',
       }))
@@ -282,7 +294,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       assert.equal(body, null)
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         items: [{ ...sshKeyRecord, privateKey: 'never-expose-private-key', publicKey: sshPublicKey, authorization: 'Bearer dummy-token' }],
-        gateway: { host: 'ssh.corevelos.com', port: 2222, secretInternal: 'gateway-secret' },
+        sshAccess: { ...sshAccess, secretInternal: 'access-secret' },
         authorization: 'Bearer dummy-token',
       }))
       return
@@ -450,31 +462,33 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.equal(ciForbidden.isError, true)
     assert.match(ciForbidden.content[0].text, /HTTP 403/)
 
-    // Shared SSH gateway: one-time token usernames, OpenSSH key grants, and scrubbed API credentials
+    // Direct WebSocket SSH: one-time ephemeral private key, guest authorized_keys, and scrubbed API credentials
     const sshTokenCreate = await client.callTool({
       name: 'create_ssh_token',
       arguments: { sandboxId: sshSandboxId, label: 'laptop', ttlSeconds: 120 },
     })
     assert.deepEqual(JSON.parse(sshTokenCreate.content[0].text), {
-      token: sshTokenValue,
-      host: 'ssh.corevelos.com',
-      port: 2222,
-      username: sshTokenValue,
-      command: `ssh -p 2222 ${sshTokenValue}@ssh.corevelos.com`,
+      privateKey: sshPrivateKey,
+      host: sshHost,
+      port: 443,
+      username: 'root',
+      proxyCommand: sshProxyCommand,
+      command: `corevelos sandbox ssh ${sshSandboxId}`,
       record: sshTokenRecord,
     })
     assert.doesNotMatch(
       JSON.stringify(sshTokenCreate),
-      /dummy-token|guest-password|leaked-record-token|authorization/,
+      /dummy-token|guest-password|leaked-record-token|authorization|legacy_one_time/,
     )
     const sshTokenList = await client.callTool({ name: 'list_ssh_tokens', arguments: { sandboxId: sshSandboxId } })
     assert.deepEqual(JSON.parse(sshTokenList.content[0].text), {
       items: [sshTokenRecord],
+      sshAccess,
       gateway: { host: 'ssh.corevelos.com', port: 2222 },
     })
     assert.doesNotMatch(
       JSON.stringify(sshTokenList),
-      /never-return-token|gateway-secret|dummy-token|authorization/,
+      /never-return-token|never-return-private-key|access-secret|gateway-secret|dummy-token|authorization/,
     )
     const sshRevokeToken = await client.callTool({
       name: 'revoke_ssh_token',
@@ -493,9 +507,11 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       arguments: { sandboxId: sshSandboxId, publicKey: sshPublicKey, label: 'laptop', ttlSeconds: 3600 },
     })
     assert.deepEqual(JSON.parse(sshKeyCreate.content[0].text), {
-      host: 'ssh.corevelos.com',
-      port: 2222,
-      username: sshSandboxId,
+      host: sshHost,
+      port: 443,
+      username: 'root',
+      proxyCommand: sshProxyCommand,
+      command: `ssh -i ~/.ssh/id_ed25519 -o ProxyCommand='${sshProxyCommand}' root@${sshSandboxId}`,
       record: sshKeyRecord,
     })
     assert.doesNotMatch(
@@ -505,11 +521,11 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     const sshKeyList = await client.callTool({ name: 'list_ssh_keys', arguments: { sandboxId: sshSandboxId } })
     assert.deepEqual(JSON.parse(sshKeyList.content[0].text), {
       items: [sshKeyRecord],
-      gateway: { host: 'ssh.corevelos.com', port: 2222 },
+      sshAccess,
     })
     assert.doesNotMatch(
       JSON.stringify(sshKeyList),
-      /dummy-token|never-expose-private-key|gateway-secret|authorization|publicKey/,
+      /dummy-token|never-expose-private-key|access-secret|gateway-secret|authorization|publicKey/,
     )
     const sshRevokeKey = await client.callTool({
       name: 'revoke_ssh_key',
@@ -638,7 +654,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.7.0')
+    assert.equal(initJson.result.serverInfo.version, '1.8.0')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {

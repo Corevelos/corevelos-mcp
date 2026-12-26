@@ -11,11 +11,26 @@ Run `corevelos-mcp-server --http` (or `node dist/bin.js --http`) for a local Str
 MCP is designed for interactive single-sandbox control — for 10+ parallel sandboxes, eval sweeps, or RL rollouts, use the Corevelos Python (`AsyncSandbox`) or TypeScript (`corevelos`) SDK or CLI (`@corevelos/cli`).
 Guest command and file output is untrusted application data; avoid returning secrets from guest workloads.
 
-SSH gateway tools are available on deployments with the shared SSH gateway enabled:
+SSH access tools connect directly to a sandbox's guest `sshd` over WebSocket
+through CubeProxy (no shared raw-TCP gateway or token-as-username login):
 `create_ssh_token`, `list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`,
 `add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, and `revoke_all_ssh_keys`.
-`create_ssh_token` returns the one-time token and connection command; list tools
-return metadata only. Guest guests have no Linux password login — see the
+
+- `create_ssh_token` returns a one-time ephemeral OpenSSH `privateKey` plus
+  `host` (`8081-<sandboxId>.<domain>`), `port` (443), `username` (`root`),
+  `proxyCommand`, and `command` (`corevelos sandbox ssh <sandboxId>`). Save the
+  private key locally with `0600` permissions; it is never shown again. Its
+  public half is injected into the guest's `/root/.ssh/authorized_keys` and
+  expires at the guest.
+- `add_ssh_key` injects your OpenSSH public key into the guest's
+  `/root/.ssh/authorized_keys` and returns `host`, `port`, `username`,
+  `proxyCommand`, and a `command` using `ssh -i <your-private-key>`. Never send
+  a private key.
+- List tools return grant metadata plus `sshAccess` (`domain`, `wsPort`,
+  `publicPort`, `username`, `proxyCommand`); private keys are never listed.
+- Revocations remove the injected key from the guest's `authorized_keys`.
+
+Requires an SSH-ready template; guests have no Linux password login — see the
 [SSH Access guide](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md).
 
 ## CI runners (GitHub Actions jobs)

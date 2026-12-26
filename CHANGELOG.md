@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 (2026-12-26)
+
+- Updated the eight SSH tools for direct SSH over WebSocket to guest `sshd` through CubeProxy (no shared gateway or token-as-username login): `create_ssh_token` now returns the one-time `privateKey` plus `host`, `port`, `username`, `proxyCommand`, and `command`; `add_ssh_key` returns `proxyCommand` and `command`; list tools project optional `sshAccess` (`domain`, `wsPort`, `publicPort`, `username`, `proxyCommand`) alongside the legacy optional `gateway`. Revocations remove injected keys from the guest's `authorized_keys`.
+- Updated tool descriptions, output projections, README, and bridge tests for the direct WebSocket SSH contract; existing read-only/destructive annotations were reviewed and kept (creates non-destructive, lists read-only, revocations destructive).
+- Updated `server.json`, `serverInfo.version`, `X-Corevelos-Client`, and `User-Agent` headers to `1.8.0` (`corevelos-mcp/1.8.0`).
+
 ## 1.7.0 (2026-12-26)
 
 - Added the `ci` tool group with eight CI runner tools: `ci_get_overview`, `ci_list_jobs`, `ci_get_job`, `ci_get_job_logs`, `ci_get_public_repos`, `ci_set_public_repos`, `ci_connect_github`, and `ci_disconnect_github`. Read tools work with workspace API keys; `ci_set_public_repos`, `ci_connect_github`, and `ci_disconnect_github` require an interactive workspace owner/administrator session (API keys receive 403). `ci_disconnect_github` is marked destructive.
