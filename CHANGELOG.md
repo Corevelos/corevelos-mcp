@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 (2026-12-26)
+
+- Added eight SSH gateway tools: `create_ssh_token`, `list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`, `add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, and `revoke_all_ssh_keys`. Token plaintext is returned only by `create_ssh_token`; list tools return metadata; revocations are explicit calls.
+- Updated `server.json`, `serverInfo.version`, `X-Corevelos-Client`, and `User-Agent` headers to `1.6.0` (`corevelos-mcp/1.6.0`).
+- Documented SSH gateway tools and deployment requirements in the README.
+
 ## 1.5.0 (2026-12-21)
 
 - Added 19 App Hosting & Deploy from GitHub tools (`hosting` group): `list_hosted_services`, `get_hosted_service`, `create_hosted_service`, `deploy_hosted_service`, `redeploy_hosted_service`, `list_hosted_releases`, `get_hosted_release`, `get_hosted_release_logs`, `get_hosted_build_logs`, `retry_hosted_runtime`, `rollback_hosted_release`, `cancel_hosted_release`, `set_hosted_service_source`, `delete_hosted_service_source`, `list_github_installations`, `list_github_repositories`, `list_github_branches`, `inspect_public_github_repo`, and `suggest_github_port` (with typed GitHub source schemas; keeps OAuth callback and long-blocking waits out of MCP).

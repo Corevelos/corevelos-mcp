@@ -35,9 +35,22 @@ const SkillsGetResultSchema = z.object({
 })
 
 test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 skills + fallbacks', async () => {
+  const sshSandboxId = 'sbx_ssh_1'
+  const sshTokenValue = 'ssh_tok_one_time_secret'
+  const sshPublicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDummyKeyForMcpTestOnly000000000000000000'
+  const sshTokenRecord = {
+    id: 'tok_1', sandboxId: sshSandboxId, label: 'laptop',
+    createdAt: '2026-01-01T00:00:00.000Z', expiresAt: '2026-01-01T00:02:00.000Z',
+    revokedAt: null, lastUsedAt: null, active: true,
+  }
+  const sshKeyRecord = {
+    id: 'key_1', sandboxId: sshSandboxId, label: 'laptop',
+    fingerprint: 'SHA256:fixture-fingerprint',
+    createdAt: '2026-01-01T00:00:00.000Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true,
+  }
   const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
-    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.5.0')
+    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.6.0')
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null
@@ -105,6 +118,82 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       }))
       return
     }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-tokens` && req.method === 'POST') {
+      assert.deepEqual(body, { label: 'laptop', ttlSeconds: 120 })
+      res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
+        record: {
+          ...sshTokenRecord, token: 'leaked-record-token', authorization: 'Bearer dummy-token', password: 'guest-password',
+        },
+        token: sshTokenValue,
+        host: 'ssh.corevelos.com',
+        port: 2222,
+        username: sshTokenValue,
+        command: `ssh -p 2222 ${sshTokenValue}@ssh.corevelos.com`,
+        authorization: 'Bearer dummy-token',
+        password: 'guest-password',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-tokens` && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        items: [{ ...sshTokenRecord, token: 'never-return-token', authorization: 'Bearer dummy-token' }],
+        gateway: { host: 'ssh.corevelos.com', port: 2222, secretInternal: 'gateway-secret' },
+        authorization: 'Bearer dummy-token',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-tokens/tok_1` && req.method === 'DELETE') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        revoked: true, authorization: 'Bearer dummy-token', token: 'leaked-revoke-token',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-tokens` && req.method === 'DELETE') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        revoked: 2, authorization: 'Bearer dummy-token', token: 'leaked-revoke-all-token',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-keys` && req.method === 'POST') {
+      assert.deepEqual(body, { publicKey: sshPublicKey, label: 'laptop', ttlSeconds: 3600 })
+      res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
+        record: {
+          ...sshKeyRecord, privateKey: 'never-expose-private-key', publicKey: sshPublicKey, authorization: 'Bearer dummy-token',
+        },
+        host: 'ssh.corevelos.com',
+        port: 2222,
+        username: sshSandboxId,
+        authorization: 'Bearer dummy-token',
+        password: 'guest-password',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-keys` && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        items: [{ ...sshKeyRecord, privateKey: 'never-expose-private-key', publicKey: sshPublicKey, authorization: 'Bearer dummy-token' }],
+        gateway: { host: 'ssh.corevelos.com', port: 2222, secretInternal: 'gateway-secret' },
+        authorization: 'Bearer dummy-token',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-keys/key_1` && req.method === 'DELETE') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        revoked: true, authorization: 'Bearer dummy-token', key: 'leaked-revoke-key',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-keys` && req.method === 'DELETE') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        revoked: 2, authorization: 'Bearer dummy-token', key: 'leaked-revoke-all-key',
+      }))
+      return
+    }
     assert.match(req.url, /^\/api\/v1\/sandboxes\?limit=/)
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
       sandboxes: [{ sandboxId: 'fixture-vm', state: 'running', trafficAccessToken: 'sensitive-output', metadata: { hidden: 'sensitive-output' } }],
@@ -125,8 +214,9 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.ok(caps?.extensions && 'io.modelcontextprotocol/skills' in caps.extensions)
     assert.equal(caps.extensions['io.modelcontextprotocol/skills']?.directoryRead, undefined)
 
-    const names = (await client.listTools()).tools.map(tool => tool.name)
-    assert.equal(names.length, 49)
+    const listedTools = (await client.listTools()).tools
+    const names = listedTools.map(tool => tool.name)
+    assert.equal(names.length, 57)
     assert.ok(names.includes('deploy_hosted_service'))
     assert.ok(names.includes('suggest_github_port'))
     assert.ok(names.includes('set_hosted_service_source'))
@@ -138,11 +228,112 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.ok(names.includes('byoc_create_sandbox'))
     assert.ok(names.includes('byoc_run_command'))
     assert.ok(names.includes('byoc_kill_sandbox'))
+    assert.ok(names.includes('create_ssh_token'))
+    assert.ok(names.includes('list_ssh_tokens'))
+    assert.ok(names.includes('revoke_ssh_token'))
+    assert.ok(names.includes('revoke_all_ssh_tokens'))
+    assert.ok(names.includes('add_ssh_key'))
+    assert.ok(names.includes('list_ssh_keys'))
+    assert.ok(names.includes('revoke_ssh_key'))
+    assert.ok(names.includes('revoke_all_ssh_keys'))
+
+    const sshAnnotations = Object.fromEntries(
+      listedTools
+        .filter(tool => tool.name.includes('_ssh_'))
+        .map(tool => [tool.name, {
+          readOnlyHint: tool.annotations?.readOnlyHint,
+          destructiveHint: tool.annotations?.destructiveHint,
+        }]),
+    )
+    assert.deepEqual(sshAnnotations, {
+      create_ssh_token: { readOnlyHint: false, destructiveHint: false },
+      list_ssh_tokens: { readOnlyHint: true, destructiveHint: false },
+      revoke_ssh_token: { readOnlyHint: false, destructiveHint: true },
+      revoke_all_ssh_tokens: { readOnlyHint: false, destructiveHint: true },
+      add_ssh_key: { readOnlyHint: false, destructiveHint: false },
+      list_ssh_keys: { readOnlyHint: true, destructiveHint: false },
+      revoke_ssh_key: { readOnlyHint: false, destructiveHint: true },
+      revoke_all_ssh_keys: { readOnlyHint: false, destructiveHint: true },
+    })
 
     const result = await client.callTool({ name: 'list_sandboxes', arguments: { limit: 1 } })
     const text = JSON.stringify(result)
     assert.match(text, /fixture-vm/)
     assert.doesNotMatch(text, /dummy-token|sensitive-output/)
+
+    // Shared SSH gateway: one-time token usernames, OpenSSH key grants, and scrubbed API credentials
+    const sshTokenCreate = await client.callTool({
+      name: 'create_ssh_token',
+      arguments: { sandboxId: sshSandboxId, label: 'laptop', ttlSeconds: 120 },
+    })
+    assert.deepEqual(JSON.parse(sshTokenCreate.content[0].text), {
+      token: sshTokenValue,
+      host: 'ssh.corevelos.com',
+      port: 2222,
+      username: sshTokenValue,
+      command: `ssh -p 2222 ${sshTokenValue}@ssh.corevelos.com`,
+      record: sshTokenRecord,
+    })
+    assert.doesNotMatch(
+      JSON.stringify(sshTokenCreate),
+      /dummy-token|guest-password|leaked-record-token|authorization/,
+    )
+    const sshTokenList = await client.callTool({ name: 'list_ssh_tokens', arguments: { sandboxId: sshSandboxId } })
+    assert.deepEqual(JSON.parse(sshTokenList.content[0].text), {
+      items: [sshTokenRecord],
+      gateway: { host: 'ssh.corevelos.com', port: 2222 },
+    })
+    assert.doesNotMatch(
+      JSON.stringify(sshTokenList),
+      /never-return-token|gateway-secret|dummy-token|authorization/,
+    )
+    const sshRevokeToken = await client.callTool({
+      name: 'revoke_ssh_token',
+      arguments: { sandboxId: sshSandboxId, tokenId: 'tok_1' },
+    })
+    assert.deepEqual(JSON.parse(sshRevokeToken.content[0].text), { revoked: true })
+    assert.doesNotMatch(JSON.stringify(sshRevokeToken), /dummy-token|leaked-revoke-token/)
+    const sshRevokeAllTokens = await client.callTool({
+      name: 'revoke_all_ssh_tokens',
+      arguments: { sandboxId: sshSandboxId },
+    })
+    assert.deepEqual(JSON.parse(sshRevokeAllTokens.content[0].text), { revoked: 2 })
+    assert.doesNotMatch(JSON.stringify(sshRevokeAllTokens), /dummy-token|leaked-revoke-all-token/)
+    const sshKeyCreate = await client.callTool({
+      name: 'add_ssh_key',
+      arguments: { sandboxId: sshSandboxId, publicKey: sshPublicKey, label: 'laptop', ttlSeconds: 3600 },
+    })
+    assert.deepEqual(JSON.parse(sshKeyCreate.content[0].text), {
+      host: 'ssh.corevelos.com',
+      port: 2222,
+      username: sshSandboxId,
+      record: sshKeyRecord,
+    })
+    assert.doesNotMatch(
+      JSON.stringify(sshKeyCreate),
+      /dummy-token|guest-password|never-expose-private-key|authorization|publicKey/,
+    )
+    const sshKeyList = await client.callTool({ name: 'list_ssh_keys', arguments: { sandboxId: sshSandboxId } })
+    assert.deepEqual(JSON.parse(sshKeyList.content[0].text), {
+      items: [sshKeyRecord],
+      gateway: { host: 'ssh.corevelos.com', port: 2222 },
+    })
+    assert.doesNotMatch(
+      JSON.stringify(sshKeyList),
+      /dummy-token|never-expose-private-key|gateway-secret|authorization|publicKey/,
+    )
+    const sshRevokeKey = await client.callTool({
+      name: 'revoke_ssh_key',
+      arguments: { sandboxId: sshSandboxId, keyId: 'key_1' },
+    })
+    assert.deepEqual(JSON.parse(sshRevokeKey.content[0].text), { revoked: true })
+    assert.doesNotMatch(JSON.stringify(sshRevokeKey), /dummy-token|leaked-revoke-key/)
+    const sshRevokeAllKeys = await client.callTool({
+      name: 'revoke_all_ssh_keys',
+      arguments: { sandboxId: sshSandboxId },
+    })
+    assert.deepEqual(JSON.parse(sshRevokeAllKeys.content[0].text), { revoked: 2 })
+    assert.doesNotMatch(JSON.stringify(sshRevokeAllKeys), /dummy-token|leaked-revoke-all-key/)
 
     // Managed PostgreSQL create_database scrubs plaintext password/URIs and run_database_sql executes cleanly
     const dbCreate = await client.callTool({ name: 'create_database', arguments: { name: 'demo' } })
@@ -258,7 +449,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.5.0')
+    assert.equal(initJson.result.serverInfo.version, '1.6.0')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {

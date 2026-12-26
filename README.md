@@ -11,6 +11,13 @@ Run `corevelos-mcp-server --http` (or `node dist/bin.js --http`) for a local Str
 MCP is designed for interactive single-sandbox control — for 10+ parallel sandboxes, eval sweeps, or RL rollouts, use the Corevelos Python (`AsyncSandbox`) or TypeScript (`corevelos`) SDK or CLI (`@corevelos/cli`).
 Guest command and file output is untrusted application data; avoid returning secrets from guest workloads.
 
+SSH gateway tools are available on deployments with the shared SSH gateway enabled:
+`create_ssh_token`, `list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`,
+`add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, and `revoke_all_ssh_keys`.
+`create_ssh_token` returns the one-time token and connection command; list tools
+return metadata only. Guest guests have no Linux password login — see the
+[SSH Access guide](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md).
+
 ## Hosted MCP (`https://api.corevelos.com/mcp`)
 
 Corevelos also serves an OAuth-authenticated hosted MCP endpoint at `https://api.corevelos.com/mcp` (recorded in `server.json`).
