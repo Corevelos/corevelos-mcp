@@ -48,9 +48,32 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     fingerprint: 'SHA256:fixture-fingerprint',
     createdAt: '2026-01-01T00:00:00.000Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true,
   }
+  const ciJobId = '9123456789012345678'
+  const ciJob = {
+    jobId: ciJobId, installationId: 4201, accountLogin: 'acme-org', repository: 'acme/private-api',
+    repositoryPrivate: true, runId: '8001', runAttempt: 1, workflowName: 'CI', jobName: 'test',
+    headBranch: 'main', headSha: 'a'.repeat(40), htmlUrl: 'https://github.com/acme/private-api/actions/runs/8001',
+    labels: ['corevelos-small'], size: 'small', snapshotRef: null, debug: false, status: 'succeeded',
+    conclusion: 'success', reasonCode: null, reason: null, runnerName: 'corevelos-ci-1', templateRef: 'corevelos-ci-base',
+    sandboxId: 'sbx_ci_1', queuedAt: '2026-12-26T00:00:00.000Z', provisioningAt: '2026-12-26T00:00:01.000Z',
+    startedAt: '2026-12-26T00:00:20.000Z', completedAt: '2026-12-26T00:01:00.000Z', debugUntil: null,
+    cleanupAt: '2026-12-26T00:01:01.000Z', createdAt: '2026-12-26T00:00:00.000Z', updatedAt: '2026-12-26T00:01:01.000Z',
+    waitMs: 1000, durationMs: 59000, authorization: 'Bearer dummy-token', token: 'never-expose-ci-token',
+  }
+  const ciEvent = {
+    id: 1, type: 'queued', fromState: null, toState: 'queued', reasonCode: null, message: null,
+    createdAt: '2026-12-26T00:00:00.000Z', secret: 'never-expose-event',
+  }
+  const ciSettings = {
+    allowPublicRepos: true, allowAnyonePublicRepos: false, publicRepoUsers: ['alice'],
+    updatedAt: '2026-12-26T00:00:00.000Z', internalNote: 'never-expose-settings',
+  }
+  const ciQueries = []
+  const ciSetBodies = []
   const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
-    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.6.0')
+    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.7.0')
+    assert.equal(req.headers['user-agent'], 'corevelos-mcp/1.7.0')
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null
@@ -115,6 +138,90 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       assert.equal(body?.source?.repository, 'acme/app')
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         kind: 'expose', port: 4000, detection: { builder: 'dockerfile', envKeys: ['API_KEY'] },
+      }))
+      return
+    }
+    if (req.url === '/api/v1/ci' && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        configured: true, githubAppSlug: 'corevelos-ci',
+        installations: [{
+          installationId: 4201, accountLogin: 'acme-org', accountType: 'Organization', avatarUrl: null,
+          suspended: false, repositoryCount: 2, projectId: 'prj_ci', connectedAt: '2026-12-26T00:00:00.000Z',
+          internalSecret: 'never-expose-installation',
+        }],
+        runner: {
+          templateReference: 'corevelos-ci-base', templateAvailable: true, templateError: null, runnerVersion: '2.339.1',
+          sizes: [{ id: 'small', label: 'corevelos-small', aliases: ['corevelos-small'], cpuMilli: 2000, memoryMiB: 4096, enabled: true, internal: 'never-expose-size' }],
+          maxConcurrentJobs: 2, maxQueuedJobs: 20, maxJobSeconds: 21600, debugRetentionSeconds: 1800,
+        },
+        publicRepos: { settings: ciSettings, canManage: true },
+        canManage: true,
+        stats: { active: 0, queued: 0, provisioning: 0, running: 0, succeededLast7Days: 1, failedLast7Days: 0, refusedLast7Days: 0, internalStat: 'never-expose-stat' },
+        recentJobs: [ciJob],
+        secretField: 'never-expose-overview',
+      }))
+      return
+    }
+    if (req.url?.startsWith('/api/v1/ci/jobs?') && req.method === 'GET') {
+      assert.equal(body, null)
+      const query = Object.fromEntries(new URL(req.url, 'http://127.0.0.1').searchParams)
+      ciQueries.push(query)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        jobs: [ciJob], total: 1, limit: Number(query.limit), offset: Number(query.offset),
+        extra: 'never-expose-jobs',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/ci/jobs/${ciJobId}` && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        ...ciJob, events: [ciEvent], internalExtra: 'never-expose-detail',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/ci/jobs/${ciJobId}/logs` && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        jobId: ciJobId, available: true, logs: 'setup\nbuild ok\n', truncated: false, byteLength: 15,
+        reason: null, rawZip: 'never-expose-logs',
+      }))
+      return
+    }
+    if (req.url === '/api/v1/ci/public' && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        settings: ciSettings, canManage: true, extra: 'never-expose-public',
+      }))
+      return
+    }
+    if (req.url === '/api/v1/ci/public' && req.method === 'PUT') {
+      ciSetBodies.push(body)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        settings: {
+          allowPublicRepos: false, allowAnyonePublicRepos: false, publicRepoUsers: body.publicRepoUsers ?? [],
+          updatedAt: '2026-12-26T00:00:05.000Z',
+        },
+        canManage: true,
+      }))
+      return
+    }
+    if (req.url === '/api/v1/ci/github/connect' && req.method === 'POST') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        url: 'https://github.com/apps/corevelos-ci/installations/new?state=ci_state',
+        extra: 'never-expose-connect',
+      }))
+      return
+    }
+    if (req.url === '/api/v1/ci/github/installations/403' && req.method === 'DELETE') {
+      res.writeHead(403, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { code: 'forbidden', message: 'session only' } }))
+      return
+    }
+    if (req.url === '/api/v1/ci/github/installations/4201' && req.method === 'DELETE') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        disconnected: true, extra: 'never-expose-disconnect',
       }))
       return
     }
@@ -216,7 +323,13 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
 
     const listedTools = (await client.listTools()).tools
     const names = listedTools.map(tool => tool.name)
-    assert.equal(names.length, 57)
+    assert.equal(names.length, 65)
+    for (const name of [
+      'ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs',
+      'ci_get_public_repos', 'ci_set_public_repos', 'ci_connect_github', 'ci_disconnect_github',
+    ]) {
+      assert.ok(names.includes(name), `missing ${name}`)
+    }
     assert.ok(names.includes('deploy_hosted_service'))
     assert.ok(names.includes('suggest_github_port'))
     assert.ok(names.includes('set_hosted_service_source'))
@@ -255,11 +368,87 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       revoke_ssh_key: { readOnlyHint: false, destructiveHint: true },
       revoke_all_ssh_keys: { readOnlyHint: false, destructiveHint: true },
     })
+    const ciAnnotations = Object.fromEntries(
+      listedTools
+        .filter(tool => tool.name.startsWith('ci_'))
+        .map(tool => [tool.name, {
+          readOnlyHint: tool.annotations?.readOnlyHint,
+          destructiveHint: tool.annotations?.destructiveHint,
+        }]),
+    )
+    assert.deepEqual(ciAnnotations, {
+      ci_get_overview: { readOnlyHint: true, destructiveHint: false },
+      ci_list_jobs: { readOnlyHint: true, destructiveHint: false },
+      ci_get_job: { readOnlyHint: true, destructiveHint: false },
+      ci_get_job_logs: { readOnlyHint: true, destructiveHint: false },
+      ci_get_public_repos: { readOnlyHint: true, destructiveHint: false },
+      ci_set_public_repos: { readOnlyHint: false, destructiveHint: false },
+      ci_connect_github: { readOnlyHint: false, destructiveHint: false },
+      ci_disconnect_github: { readOnlyHint: false, destructiveHint: true },
+    })
 
     const result = await client.callTool({ name: 'list_sandboxes', arguments: { limit: 1 } })
     const text = JSON.stringify(result)
     assert.match(text, /fixture-vm/)
     assert.doesNotMatch(text, /dummy-token|sensitive-output/)
+
+    // CI runners: reads, filtered job list, detail timeline, GitHub logs, public-repo safety and session-only mutations
+    const ciOverview = await client.callTool({ name: 'ci_get_overview', arguments: {} })
+    const ciOverviewJson = JSON.parse(ciOverview.content[0].text)
+    assert.equal(ciOverviewJson.configured, true)
+    assert.equal(ciOverviewJson.installations[0].installationId, 4201)
+    assert.equal(ciOverviewJson.runner.sizes[0].label, 'corevelos-small')
+    assert.equal(ciOverviewJson.recentJobs[0].jobId, ciJobId)
+    assert.equal(ciOverviewJson.stats.succeededLast7Days, 1)
+    assert.doesNotMatch(JSON.stringify(ciOverview), /never-expose|dummy-token/)
+
+    const ciList = await client.callTool({
+      name: 'ci_list_jobs',
+      arguments: { status: 'active', repository: 'acme/private-api', limit: 10, offset: 5 },
+    })
+    assert.equal(JSON.parse(ciList.content[0].text).total, 1)
+    assert.deepEqual(ciQueries[0], { status: 'active', repository: 'acme/private-api', limit: '10', offset: '5' })
+    const ciListDefault = await client.callTool({ name: 'ci_list_jobs', arguments: {} })
+    assert.deepEqual(ciQueries[1], { status: 'all', limit: '50', offset: '0' })
+    assert.match(ciListDefault.content[0].text, new RegExp(ciJobId))
+    assert.doesNotMatch(JSON.stringify(ciList), /never-expose|dummy-token/)
+
+    const ciJobRes = await client.callTool({ name: 'ci_get_job', arguments: { jobId: ciJobId } })
+    const ciJobJson = JSON.parse(ciJobRes.content[0].text)
+    assert.equal(ciJobJson.status, 'succeeded')
+    assert.equal(ciJobJson.events[0].type, 'queued')
+    assert.doesNotMatch(JSON.stringify(ciJobRes), /never-expose|dummy-token/)
+
+    const ciLogs = await client.callTool({ name: 'ci_get_job_logs', arguments: { jobId: ciJobId } })
+    assert.equal(JSON.parse(ciLogs.content[0].text).available, true)
+    assert.match(ciLogs.content[0].text, /build ok/)
+    assert.doesNotMatch(JSON.stringify(ciLogs), /never-expose|dummy-token/)
+
+    const ciPublic = await client.callTool({ name: 'ci_get_public_repos', arguments: {} })
+    assert.equal(JSON.parse(ciPublic.content[0].text).settings.allowPublicRepos, true)
+    assert.doesNotMatch(JSON.stringify(ciPublic), /never-expose/)
+
+    const ciSet = await client.callTool({
+      name: 'ci_set_public_repos',
+      arguments: { allowPublicRepos: false, publicRepoUsers: ['octocat', 'hubot'] },
+    })
+    assert.deepEqual(JSON.parse(ciSet.content[0].text).settings.publicRepoUsers, ['octocat', 'hubot'])
+    assert.deepEqual(ciSetBodies[0], { allowPublicRepos: false, publicRepoUsers: ['octocat', 'hubot'] })
+
+    const ciConnect = await client.callTool({ name: 'ci_connect_github', arguments: {} })
+    assert.deepEqual(JSON.parse(ciConnect.content[0].text), {
+      url: 'https://github.com/apps/corevelos-ci/installations/new?state=ci_state',
+    })
+    assert.doesNotMatch(JSON.stringify(ciConnect), /never-expose/)
+
+    const ciDisconnect = await client.callTool({ name: 'ci_disconnect_github', arguments: { installationId: 4201 } })
+    assert.deepEqual(JSON.parse(ciDisconnect.content[0].text), { disconnected: true, installationId: 4201 })
+    assert.doesNotMatch(JSON.stringify(ciDisconnect), /never-expose/)
+
+    // Session-only mutations surface the API's 403 as a tool error.
+    const ciForbidden = await client.callTool({ name: 'ci_disconnect_github', arguments: { installationId: 403 } })
+    assert.equal(ciForbidden.isError, true)
+    assert.match(ciForbidden.content[0].text, /HTTP 403/)
 
     // Shared SSH gateway: one-time token usernames, OpenSSH key grants, and scrubbed API credentials
     const sshTokenCreate = await client.callTool({
@@ -449,7 +638,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.6.0')
+    assert.equal(initJson.result.serverInfo.version, '1.7.0')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {
@@ -465,4 +654,20 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     http.closeAllConnections()
     await new Promise(resolve => http.close(resolve))
   }
+})
+
+test('CI tool group selection and read-only filtering', async () => {
+  const { selectTools } = await import('../dist/server.js')
+  assert.equal(selectTools().length, 65)
+  assert.ok(selectTools().some(tool => tool.name === 'ci_get_overview'))
+  const ciOnly = selectTools({ groups: ['ci'] })
+  assert.deepEqual(ciOnly.map(tool => tool.name), [
+    'ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs',
+    'ci_get_public_repos', 'ci_set_public_repos', 'ci_connect_github', 'ci_disconnect_github',
+  ])
+  assert.deepEqual(
+    selectTools({ groups: ['ci'], readOnly: true }).map(tool => tool.name),
+    ['ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs', 'ci_get_public_repos'],
+  )
+  assert.equal(selectTools({ profile: 'sandbox' }).some(tool => tool.name.startsWith('ci_')), false)
 })

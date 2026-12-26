@@ -18,6 +18,27 @@ SSH gateway tools are available on deployments with the shared SSH gateway enabl
 return metadata only. Guest guests have no Linux password login — see the
 [SSH Access guide](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md).
 
+## CI runners (GitHub Actions jobs)
+
+On deployments with the Corevelos CI GitHub App configured, the `ci` tool group
+adds eight CI runner tools:
+
+- `ci_get_overview`, `ci_list_jobs`, `ci_get_job`, and `ci_get_job_logs` read
+  runner setup, queued/recent jobs, one job's event timeline, and bounded job
+  logs fetched from GitHub on demand.
+- `ci_get_public_repos` and `ci_set_public_repos` read and update
+  public-repository safety settings (`allowPublicRepos`, `allowAnyonePublicRepos`,
+  `publicRepoUsers` with bare GitHub usernames).
+- `ci_connect_github` generates a Corevelos CI GitHub App installation URL for a
+  human to approve in the browser, and `ci_disconnect_github` disconnects an
+  installation from the workspace (destructive).
+
+Read tools work with any workspace API key. `ci_set_public_repos`,
+`ci_connect_github`, and `ci_disconnect_github` require an interactive workspace
+owner/administrator session; API-key calls receive 403 forbidden. On deployments
+without the GitHub App, `ci_get_overview` reports `configured: false` and
+GitHub-dependent actions return an error.
+
 ## Hosted MCP (`https://api.corevelos.com/mcp`)
 
 Corevelos also serves an OAuth-authenticated hosted MCP endpoint at `https://api.corevelos.com/mcp` (recorded in `server.json`).

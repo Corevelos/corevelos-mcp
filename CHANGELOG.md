@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 (2026-12-26)
+
+- Added the `ci` tool group with eight CI runner tools: `ci_get_overview`, `ci_list_jobs`, `ci_get_job`, `ci_get_job_logs`, `ci_get_public_repos`, `ci_set_public_repos`, `ci_connect_github`, and `ci_disconnect_github`. Read tools work with workspace API keys; `ci_set_public_repos`, `ci_connect_github`, and `ci_disconnect_github` require an interactive workspace owner/administrator session (API keys receive 403). `ci_disconnect_github` is marked destructive.
+- Updated `server.json`, `serverInfo.version`, `X-Corevelos-Client`, and `User-Agent` headers to `1.7.0` (`corevelos-mcp/1.7.0`).
+- Documented CI runner tools and session requirements in the README.
+
 ## 1.6.0 (2026-12-26)
 
 - Added eight SSH gateway tools: `create_ssh_token`, `list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`, `add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, and `revoke_all_ssh_keys`. Token plaintext is returned only by `create_ssh_token`; list tools return metadata; revocations are explicit calls.
