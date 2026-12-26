@@ -30,7 +30,8 @@ through CubeProxy (no shared raw-TCP gateway or token-as-username login):
   `publicPort`, `username`, `proxyCommand`); private keys are never listed.
 - Revocations remove the injected key from the guest's `authorized_keys`.
 
-Requires an SSH-ready template; guests have no Linux password login — see the
+Requires a template with the SSH overlay (first-party `corevelos-docker`,
+`corevelos-opencode`, or `corevelos-codex-cli`); guests have no Linux password login — see the
 [SSH Access guide](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md).
 
 ## CI runners (GitHub Actions jobs)
