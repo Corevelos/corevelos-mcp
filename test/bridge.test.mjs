@@ -80,8 +80,8 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
   const resizeRequests = []
   const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
-    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.8.0')
-    assert.equal(req.headers['user-agent'], 'corevelos-mcp/1.8.0')
+    assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.9.0')
+    assert.equal(req.headers['user-agent'], 'corevelos-mcp/1.9.0')
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null
@@ -726,7 +726,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(initialized.status, 200)
     const initJson = await parseResponse(initialized)
     assert.equal(initJson.result.serverInfo.name, 'corevelos')
-    assert.equal(initJson.result.serverInfo.version, '1.8.0')
+    assert.equal(initJson.result.serverInfo.version, '1.9.0')
     assert.ok('io.modelcontextprotocol/skills' in initJson.result.capabilities.extensions)
 
     const listRes = await fetch(endpoint, {
