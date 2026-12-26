@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1 (2026-12-26)
+
+- `create_ssh_token` and `add_ssh_key` now surface the optional per-sandbox `hostKey` (SSH host public key returned on first grant) in their responses and tool descriptions, so MCP clients can pin it in `known_hosts`.
+- Bumped server version and `x-corevelos-client` / `user-agent` headers to `corevelos-mcp/1.9.1`.
+
+
 ## 1.9.0 (2026-12-26)
 
 - Added the `resize_sandbox` sandbox tool for in-place CPU and/or memory scale-up (`POST /api/v1/sandboxes/{id}/resize`), validating whole-vCPU millicores (1000–64000) and 128 MiB memory steps (128–262144), requiring at least one target, and projecting the `{ sandboxId, cpuCount, memoryMB }` response. The bridge now exposes 66 tools.
