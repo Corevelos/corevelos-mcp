@@ -2,6 +2,7 @@
 
 ## 1.8.0 (2026-12-26)
 
+- Added the `resize_sandbox` sandbox tool for in-place CPU and/or memory scale-up (`POST /api/v1/sandboxes/{id}/resize`), validating whole-vCPU millicores (1000–64000) and 128 MiB memory steps (128–262144), requiring at least one target, and projecting the `{ sandboxId, cpuCount, memoryMB }` response. The bridge now exposes 66 tools.
 - Updated the eight SSH tools for direct SSH over WebSocket to guest `sshd` through CubeProxy (no shared gateway or token-as-username login): `create_ssh_token` now returns the one-time `privateKey` plus `host`, `port`, `username`, `proxyCommand`, and `command`; `add_ssh_key` returns `proxyCommand` and `command`; list tools project optional `sshAccess` (`domain`, `wsPort`, `publicPort`, `username`, `proxyCommand`) alongside the legacy optional `gateway`. Revocations remove injected keys from the guest's `authorized_keys`.
 - Updated tool descriptions, output projections, README, and bridge tests for the direct WebSocket SSH contract; existing read-only/destructive annotations were reviewed and kept (creates non-destructive, lists read-only, revocations destructive).
 - Updated `server.json`, `serverInfo.version`, `X-Corevelos-Client`, and `User-Agent` headers to `1.8.0` (`corevelos-mcp/1.8.0`).

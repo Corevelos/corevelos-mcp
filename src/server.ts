@@ -28,6 +28,22 @@ const create = z.strictObject({
   metadata: z.record(z.string().min(1).max(128), z.string().max(1024)).optional(),
   idempotencyKey: z.string().min(8).max(255).regex(/^[\x21-\x7e]+$/).optional(),
 })
+const resize = sandbox.extend({
+  cpu: z
+    .number()
+    .int()
+    .min(1000)
+    .max(64000)
+    .refine((value) => value % 1000 === 0, 'cpu must be a whole vCPU multiple in millicores (e.g. 2000, 4000)')
+    .optional(),
+  memory: z
+    .number()
+    .int()
+    .min(128)
+    .max(262144)
+    .refine((value) => value % 128 === 0, 'memory must be a 128 MiB multiple')
+    .optional(),
+})
 const command = sandbox.extend({ command: z.string().min(1).max(32_768), timeoutMs: z.number().int().min(1).max(60_000).optional() })
 const file = sandbox.extend({ path })
 const write = file.extend({ content: z.string().max(65_536) })
@@ -244,6 +260,7 @@ const tools = [
   { name: 'read_file', group: 'sandbox', readOnly: false },
   { name: 'write_file', group: 'sandbox', readOnly: false },
   { name: 'kill_sandbox', group: 'sandbox', readOnly: false },
+  { name: 'resize_sandbox', group: 'sandbox', readOnly: false },
   { name: 'create_ssh_token', group: 'sandbox', readOnly: false },
   { name: 'list_ssh_tokens', group: 'sandbox', readOnly: true },
   { name: 'revoke_ssh_token', group: 'sandbox', readOnly: false },
@@ -447,6 +464,19 @@ export function createMcpServer(options: Options = {}): McpServer {
   register('create_sandbox', create, 'Create a single restricted sandbox for interactive work. For 10+ parallel sandboxes, eval sweeps, or RL rollouts, use the Corevelos Python (AsyncSandbox) or TypeScript SDK instead of MCP.', ({ idempotencyKey, ...input }) => ({
     route: root, method: 'POST', body: { ...input, exposure: 'restricted' }, key: idempotencyKey,
   }), value => pick(value, sandboxFields))
+  register('resize_sandbox', resize, 'Scale up a running sandbox CPU and/or memory in place. CPU is whole-vCPU millicores; memory is a 128 MiB-step MiB amount. Omit a dimension to keep it. Paused, busy, incapable or capacity-exhausted sandboxes fail with 409.', ({ sandboxId, cpu, memory }) => {
+    if (cpu === undefined && memory === undefined) {
+      throw new Error('Specify cpu and/or memory; at least one target is required.')
+    }
+    return {
+      route: root + '/' + encodeURIComponent(sandboxId) + '/resize',
+      method: 'POST',
+      body: {
+        ...(cpu === undefined ? {} : { cpu }),
+        ...(memory === undefined ? {} : { memory }),
+      },
+    }
+  }, value => pick(value, ['sandboxId', 'cpuCount', 'memoryMB']))
   register('run_command', command, 'Run a foreground command in a sandbox.', ({ sandboxId, ...input }) => ({
     route: root + '/' + sandboxId + '/commands', method: 'POST', body: { ...input, background: false },
   }), value => pick(value, ['stdout','stderr','exitCode','durationMs']))

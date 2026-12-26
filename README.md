@@ -34,6 +34,15 @@ Requires a template with the SSH overlay (first-party `corevelos-docker`,
 `corevelos-opencode`, or `corevelos-codex-cli`); guests have no Linux password login — see the
 [SSH Access guide](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md).
 
+## Sandbox resize
+
+The `resize_sandbox` tool scales a running sandbox's CPU and/or memory in
+place. Pass `sandboxId` with `cpu` (whole-vCPU millicores in 1000-step bounds
+1000–64000) and/or `memory` (MiB in 128-step bounds 128–262144); at least one
+target is required and an omitted dimension keeps its current allocation. It
+returns `{ sandboxId, cpuCount, memoryMB }`. Paused, busy, incapable, or
+capacity-exhausted sandboxes fail with HTTP 409.
+
 ## CI runners (GitHub Actions jobs)
 
 On deployments with the Corevelos CI GitHub App configured, the `ci` tool group

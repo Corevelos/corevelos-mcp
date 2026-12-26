@@ -77,6 +77,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
   }
   const ciQueries = []
   const ciSetBodies = []
+  const resizeRequests = []
   const mock = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer dummy-token')
     assert.equal(req.headers['x-corevelos-client'], 'corevelos-mcp/1.8.0')
@@ -225,6 +226,19 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       res.writeHead(403, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { code: 'forbidden', message: 'session only' } }))
       return
     }
+    if (req.url === '/api/v1/sandboxes/sbx_resize/resize' && req.method === 'POST') {
+      resizeRequests.push(body)
+      const cpuCount = body?.cpu === undefined ? 2 : body.cpu / 1000
+      const memoryMB = body?.memory === undefined ? 1024 : body.memory
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        sandboxId: 'sbx_resize',
+        cpuCount,
+        memoryMB,
+        cpuMilli: body?.cpu,
+        extra: 'never-expose-resize',
+      }))
+      return
+    }
     if (req.url === '/api/v1/ci/github/installations/4201' && req.method === 'DELETE') {
       assert.equal(body, null)
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
@@ -335,7 +349,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
 
     const listedTools = (await client.listTools()).tools
     const names = listedTools.map(tool => tool.name)
-    assert.equal(names.length, 65)
+    assert.equal(names.length, 66)
     for (const name of [
       'ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs',
       'ci_get_public_repos', 'ci_set_public_repos', 'ci_connect_github', 'ci_disconnect_github',
@@ -361,6 +375,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.ok(names.includes('list_ssh_keys'))
     assert.ok(names.includes('revoke_ssh_key'))
     assert.ok(names.includes('revoke_all_ssh_keys'))
+    assert.ok(names.includes('resize_sandbox'))
 
     const sshAnnotations = Object.fromEntries(
       listedTools
@@ -403,6 +418,63 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     const text = JSON.stringify(result)
     assert.match(text, /fixture-vm/)
     assert.doesNotMatch(text, /dummy-token|sensitive-output/)
+
+    const resizeAnnotations = Object.fromEntries(
+      listedTools
+        .filter(tool => tool.name === 'resize_sandbox')
+        .map(tool => [tool.name, {
+          readOnlyHint: tool.annotations?.readOnlyHint,
+          destructiveHint: tool.annotations?.destructiveHint,
+        }]),
+    )
+    assert.deepEqual(resizeAnnotations, {
+      resize_sandbox: { readOnlyHint: false, destructiveHint: false },
+    })
+
+    const resizeBoth = await client.callTool({
+      name: 'resize_sandbox',
+      arguments: { sandboxId: 'sbx_resize', cpu: 4000, memory: 2304 },
+    })
+    assert.deepEqual(JSON.parse(resizeBoth.content[0].text), {
+      sandboxId: 'sbx_resize',
+      cpuCount: 4,
+      memoryMB: 2304,
+    })
+    assert.doesNotMatch(JSON.stringify(resizeBoth), /never-expose-resize|cpuMilli|dummy-token/)
+    assert.deepEqual(resizeRequests[0], { cpu: 4000, memory: 2304 })
+
+    const resizeMemoryOnly = await client.callTool({
+      name: 'resize_sandbox',
+      arguments: { sandboxId: 'sbx_resize', memory: 2048 },
+    })
+    assert.deepEqual(JSON.parse(resizeMemoryOnly.content[0].text), {
+      sandboxId: 'sbx_resize',
+      cpuCount: 2,
+      memoryMB: 2048,
+    })
+    assert.deepEqual(resizeRequests[1], { memory: 2048 })
+
+    const resizeMissing = await client.callTool({
+      name: 'resize_sandbox',
+      arguments: { sandboxId: 'sbx_resize' },
+    })
+    assert.equal(resizeMissing.isError, true)
+
+    const resizeInvalidCpu = await client.callTool({
+      name: 'resize_sandbox',
+      arguments: { sandboxId: 'sbx_resize', cpu: 1500 },
+    })
+    assert.equal(resizeInvalidCpu.isError, true)
+    assert.match(resizeInvalidCpu.content[0].text, /cpu must be a whole vCPU multiple/)
+
+    const resizeInvalidMemory = await client.callTool({
+      name: 'resize_sandbox',
+      arguments: { sandboxId: 'sbx_resize', memory: 1000 },
+    })
+    assert.equal(resizeInvalidMemory.isError, true)
+    assert.match(resizeInvalidMemory.content[0].text, /memory must be a 128 MiB multiple/)
+
+    assert.equal(resizeRequests.length, 2, 'missing cpu/memory never calls the API')
 
     // CI runners: reads, filtered job list, detail timeline, GitHub logs, public-repo safety and session-only mutations
     const ciOverview = await client.callTool({ name: 'ci_get_overview', arguments: {} })
@@ -674,7 +746,8 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
 
 test('CI tool group selection and read-only filtering', async () => {
   const { selectTools } = await import('../dist/server.js')
-  assert.equal(selectTools().length, 65)
+  assert.equal(selectTools().length, 66)
+  assert.ok(selectTools().some(tool => tool.name === 'resize_sandbox'))
   assert.ok(selectTools().some(tool => tool.name === 'ci_get_overview'))
   const ciOnly = selectTools({ groups: ['ci'] })
   assert.deepEqual(ciOnly.map(tool => tool.name), [
@@ -686,4 +759,5 @@ test('CI tool group selection and read-only filtering', async () => {
     ['ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs', 'ci_get_public_repos'],
   )
   assert.equal(selectTools({ profile: 'sandbox' }).some(tool => tool.name.startsWith('ci_')), false)
+  assert.equal(selectTools({ groups: ['sandbox'], readOnly: true }).some(tool => tool.name === 'resize_sandbox'), false)
 })
