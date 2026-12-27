@@ -55,6 +55,29 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     fingerprint: 'SHA256:fixture-fingerprint',
     createdAt: '2026-01-01T00:00:00.000Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true,
   }
+  const sshAuditBadSandboxId = 'sbx_ssh_bad_audit'
+  const sshAuditSnapshot = {
+    sandboxId: sshSandboxId,
+    username: 'corevelos',
+    activeSessions: 2,
+    accepted: 3,
+    failed: 1,
+    logAvailable: true,
+    recent: [
+      {
+        event: 'accepted', user: 'corevelos', fingerprint: 'SHA256:fixture-fingerprint',
+        source: '127.0.0.1', reason: 'publickey', secretEventField: 'never-expose-audit-event',
+      },
+      {
+        event: 'failed', user: 'root', fingerprint: null,
+        source: '127.0.0.1', reason: 'invalid-user',
+      },
+    ],
+    alert: { threshold: 5, triggered: false, internalAlert: 'never-expose-audit-alert' },
+    checkedAt: '2026-01-01T00:03:00.000Z',
+    internalSecret: 'never-expose-audit',
+    authorization: 'Bearer dummy-token',
+  }
   const ciJobId = '9123456789012345678'
   const ciJob = {
     jobId: ciJobId, installationId: 4201, accountLogin: 'acme-org', repository: 'acme/private-api',
@@ -309,6 +332,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         items: [{ ...sshKeyRecord, privateKey: 'never-expose-private-key', publicKey: sshPublicKey, authorization: 'Bearer dummy-token' }],
         sshAccess: { ...sshAccess, secretInternal: 'access-secret' },
+        gateway: { host: 'ssh.corevelos.com', port: 2222, secretInternal: 'gateway-secret' },
         authorization: 'Bearer dummy-token',
       }))
       return
@@ -324,6 +348,20 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       assert.equal(body, null)
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         revoked: 2, authorization: 'Bearer dummy-token', key: 'leaked-revoke-all-key',
+      }))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshSandboxId}/ssh-audit` && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(sshAuditSnapshot))
+      return
+    }
+    if (req.url === `/api/v1/sandboxes/${sshAuditBadSandboxId}/ssh-audit` && req.method === 'GET') {
+      assert.equal(body, null)
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        sandboxId: sshAuditBadSandboxId, username: 'corevelos', activeSessions: 0, accepted: 0, failed: 0,
+        logAvailable: false, recent: 'not-an-array', alert: { threshold: 5, triggered: false },
+        checkedAt: '2026-01-01T00:00:00.000Z',
       }))
       return
     }
@@ -349,7 +387,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
 
     const listedTools = (await client.listTools()).tools
     const names = listedTools.map(tool => tool.name)
-    assert.equal(names.length, 66)
+    assert.equal(names.length, 67)
     for (const name of [
       'ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs',
       'ci_get_public_repos', 'ci_set_public_repos', 'ci_connect_github', 'ci_disconnect_github',
@@ -375,11 +413,12 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.ok(names.includes('list_ssh_keys'))
     assert.ok(names.includes('revoke_ssh_key'))
     assert.ok(names.includes('revoke_all_ssh_keys'))
+    assert.ok(names.includes('ssh_audit'))
     assert.ok(names.includes('resize_sandbox'))
 
     const sshAnnotations = Object.fromEntries(
       listedTools
-        .filter(tool => tool.name.includes('_ssh_'))
+        .filter(tool => tool.name.includes('_ssh_') || tool.name === 'ssh_audit')
         .map(tool => [tool.name, {
           readOnlyHint: tool.annotations?.readOnlyHint,
           destructiveHint: tool.annotations?.destructiveHint,
@@ -394,6 +433,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
       list_ssh_keys: { readOnlyHint: true, destructiveHint: false },
       revoke_ssh_key: { readOnlyHint: false, destructiveHint: true },
       revoke_all_ssh_keys: { readOnlyHint: false, destructiveHint: true },
+      ssh_audit: { readOnlyHint: true, destructiveHint: false },
     })
     const ciAnnotations = Object.fromEntries(
       listedTools
@@ -556,11 +596,10 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     assert.deepEqual(JSON.parse(sshTokenList.content[0].text), {
       items: [sshTokenRecord],
       sshAccess,
-      gateway: { host: 'ssh.corevelos.com', port: 2222 },
     })
     assert.doesNotMatch(
       JSON.stringify(sshTokenList),
-      /never-return-token|never-return-private-key|access-secret|gateway-secret|dummy-token|authorization/,
+      /never-return-token|never-return-private-key|access-secret|gateway-secret|dummy-token|authorization|gateway/,
     )
     const sshRevokeToken = await client.callTool({
       name: 'revoke_ssh_token',
@@ -597,7 +636,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     })
     assert.doesNotMatch(
       JSON.stringify(sshKeyList),
-      /dummy-token|never-expose-private-key|access-secret|gateway-secret|authorization|publicKey/,
+      /dummy-token|never-expose-private-key|access-secret|gateway-secret|authorization|publicKey|gateway/,
     )
     const sshRevokeKey = await client.callTool({
       name: 'revoke_ssh_key',
@@ -611,6 +650,56 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     })
     assert.deepEqual(JSON.parse(sshRevokeAllKeys.content[0].text), { revoked: 2 })
     assert.doesNotMatch(JSON.stringify(sshRevokeAllKeys), /dummy-token|leaked-revoke-all-key/)
+
+    // Read-only SSH audit snapshot: full projection, invalid response rejection, and non-root/gateway-free descriptions
+    const sshAudit = await client.callTool({ name: 'ssh_audit', arguments: { sandboxId: sshSandboxId } })
+    assert.deepEqual(JSON.parse(sshAudit.content[0].text), {
+      sandboxId: sshSandboxId,
+      username: 'corevelos',
+      activeSessions: 2,
+      accepted: 3,
+      failed: 1,
+      logAvailable: true,
+      recent: [
+        { event: 'accepted', user: 'corevelos', fingerprint: 'SHA256:fixture-fingerprint', source: '127.0.0.1', reason: 'publickey' },
+        { event: 'failed', user: 'root', fingerprint: null, source: '127.0.0.1', reason: 'invalid-user' },
+      ],
+      alert: { threshold: 5, triggered: false },
+      checkedAt: '2026-01-01T00:03:00.000Z',
+    })
+    assert.doesNotMatch(JSON.stringify(sshAudit), /never-expose|dummy-token|authorization/)
+    const sshAuditInvalid = await client.callTool({ name: 'ssh_audit', arguments: { sandboxId: sshAuditBadSandboxId } })
+    assert.equal(sshAuditInvalid.isError, true)
+
+    const instructions = client.getInstructions()
+    assert.ok(instructions)
+    assert.match(instructions, /direct to guest sshd over WebSocket/)
+    assert.match(instructions, /legacy SSH gateway is gone/)
+    assert.match(instructions, /corevelos in managed cloud non-root mode/)
+    assert.match(instructions, /terminates active guest sshd sessions/)
+    assert.match(instructions, /expiry only blocks new logins/i)
+    assert.match(instructions, /ssh_audit/)
+    assert.doesNotMatch(instructions, /\/root\//)
+
+    const toolDescriptions = Object.fromEntries(listedTools.map(tool => [tool.name, tool.description ?? '']))
+    const sshToolNames = [
+      'create_ssh_token', 'list_ssh_tokens', 'revoke_ssh_token', 'revoke_all_ssh_tokens',
+      'add_ssh_key', 'list_ssh_keys', 'revoke_ssh_key', 'revoke_all_ssh_keys', 'ssh_audit',
+    ]
+    for (const name of sshToolNames) {
+      assert.ok(toolDescriptions[name], `missing description for ${name}`)
+      assert.match(toolDescriptions[name], /WebSocket|SSH audit snapshot/, `description for ${name} should mention direct WebSocket SSH or audit`)
+      assert.doesNotMatch(toolDescriptions[name], /\/root\//, `description for ${name} should not assume /root`)
+    }
+    assert.match(toolDescriptions.create_ssh_token, /legacy SSH gateway removed/)
+    assert.match(toolDescriptions.create_ssh_token, /corevelos in managed cloud non-root mode/)
+    assert.match(toolDescriptions.create_ssh_token, /rotated on first grant/)
+    assert.match(toolDescriptions.list_ssh_tokens, /legacy gateway is gone/)
+    assert.match(toolDescriptions.list_ssh_keys, /legacy gateway is gone/)
+    assert.match(toolDescriptions.revoke_ssh_token, /terminates the sandbox's active guest sshd sessions/)
+    assert.match(toolDescriptions.revoke_ssh_key, /Expiry alone only blocks new logins/)
+    assert.match(toolDescriptions.ssh_audit, /active guest sshd session count/)
+    assert.match(toolDescriptions.ssh_audit, /alert threshold\/triggered/)
 
     // Managed PostgreSQL create_database scrubs plaintext password/URIs and run_database_sql executes cleanly
     const dbCreate = await client.callTool({ name: 'create_database', arguments: { name: 'demo' } })
@@ -645,7 +734,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
 
     // SEP-2640 skills/list + exact byte-size / SHA-256 parity on every skill:// resource
     const listed = await client.request({ method: 'skills/list', params: {} }, SkillsListResultSchema)
-    assert.equal(listed.skills.length, 13)
+    assert.equal(listed.skills.length, 14)
     assert.equal(listed.cacheScope, 'public')
     let totalResources = 0
     for (const skill of listed.skills) {
@@ -662,7 +751,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
         assert.equal(digest, res.digest, `Digest mismatch for ${res.uri}`)
       }
     }
-    assert.equal(totalResources, 26)
+    assert.equal(totalResources, 27)
 
     // SEP-2640 skills/get + unknown URI -32602
     const got = await client.request(
@@ -678,7 +767,7 @@ test('stdio calls only the mock API, withholds credentials, and serves SEP-2640 
     // Pre-SEP-2640 fallback tools
     const fallbackList = await client.callTool({ name: 'list_skills', arguments: {} })
     const parsedList = JSON.parse(fallbackList.content[0].text)
-    assert.equal(parsedList.skills.length, 13)
+    assert.equal(parsedList.skills.length, 14)
 
     const fallbackGet = await client.callTool({
       name: 'get_skill',
@@ -737,7 +826,7 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
     assert.equal(listRes.status, 200)
     const listJson = await parseResponse(listRes)
     assert.equal(listJson.result.resultType, 'complete')
-    assert.equal(listJson.result.skills.length, 13)
+    assert.equal(listJson.result.skills.length, 14)
   } finally {
     http.closeAllConnections()
     await new Promise(resolve => http.close(resolve))
@@ -746,9 +835,12 @@ test('Streamable HTTP accepts native loopback requests, serves SEP-2640 skills, 
 
 test('CI tool group selection and read-only filtering', async () => {
   const { selectTools } = await import('../dist/server.js')
-  assert.equal(selectTools().length, 66)
+  assert.equal(selectTools().length, 67)
   assert.ok(selectTools().some(tool => tool.name === 'resize_sandbox'))
   assert.ok(selectTools().some(tool => tool.name === 'ci_get_overview'))
+  assert.ok(selectTools().some(tool => tool.name === 'ssh_audit'))
+  assert.equal(selectTools({ groups: ['databases'] }).some(tool => tool.name === 'ssh_audit'), false)
+  assert.equal(selectTools({ groups: ['sandbox'], readOnly: true }).some(tool => tool.name === 'ssh_audit'), true)
   const ciOnly = selectTools({ groups: ['ci'] })
   assert.deepEqual(ciOnly.map(tool => tool.name), [
     'ci_get_overview', 'ci_list_jobs', 'ci_get_job', 'ci_get_job_logs',

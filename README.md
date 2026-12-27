@@ -12,25 +12,38 @@ MCP is designed for interactive single-sandbox control — for 10+ parallel sand
 Guest command and file output is untrusted application data; avoid returning secrets from guest workloads.
 
 SSH access tools connect directly to a sandbox's guest `sshd` over WebSocket
-through CubeProxy (no shared raw-TCP gateway or token-as-username login):
-`create_ssh_token`, `list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`,
-`add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, and `revoke_all_ssh_keys`.
+through CubeProxy only (the legacy SSH gateway is gone): `create_ssh_token`,
+`list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`,
+`add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, `revoke_all_ssh_keys`, and
+`ssh_audit`.
 
 - `create_ssh_token` returns a one-time ephemeral OpenSSH `privateKey` plus
-  `host` (`8081-<sandboxId>.<domain>`), `port` (443), `username` (`root`),
+  `host` (`8081-<sandboxId>.<domain>`), `port` (443), `username` (from the API),
+  `hostKey` (per-sandbox SSH host public key rotated on the first grant),
   `proxyCommand`, and `command` (`corevelos sandbox ssh <sandboxId>`). Save the
   private key locally with `0600` permissions; it is never shown again. Its
-  public half is injected into the guest's `/root/.ssh/authorized_keys` and
-  expires at the guest.
-- `add_ssh_key` injects your OpenSSH public key into the guest's
-  `/root/.ssh/authorized_keys` and returns `host`, `port`, `username`,
-  `proxyCommand`, and a `command` using `ssh -i <your-private-key>`. Never send
-  a private key.
-- List tools return grant metadata plus `sshAccess` (`domain`, `wsPort`,
-  `publicPort`, `username`, `proxyCommand`); private keys are never listed.
-- Revocations remove the injected key from the guest's `authorized_keys`.
+  public half is injected into the account's `.ssh/authorized_keys` and expires
+  at the guest, blocking new logins.
+- `add_ssh_key` injects your OpenSSH public key into the account's
+  `.ssh/authorized_keys` and returns `host`, `port`, `username`,
+  `hostKey`, `proxyCommand`, and a `command` using `ssh -i <your-private-key>`.
+  Never send a private key.
+- The SSH username comes from the API: `root` in default OSS mode, or
+  `corevelos` in managed cloud non-root mode (provisioned on the first grant
+  with passwordless sudo and root login disabled). Do not assume `/root`.
+- List tools return grant metadata plus optional direct-SSH `sshAccess`
+  (`domain`, `wsPort`, `publicPort`, `username`, `proxyCommand`); private keys
+  are never listed and no legacy `gateway` field is returned.
+- Revocations remove the injected key(s) from the account's
+  `authorized_keys` and terminate the sandbox's active guest `sshd` sessions
+  (the listener stays up), so open sessions end too. Expiry alone only blocks
+  new logins and does not kill open sessions.
+- `ssh_audit` is read-only and requires a running sandbox; it returns
+  `{ sandboxId, username, activeSessions, accepted, failed, logAvailable,
+  recent: [{ event, user, fingerprint, source, reason }],
+  alert: { threshold, triggered }, checkedAt }`.
 
-Requires a template with the SSH overlay (first-party `corevelos-docker`,
+Requires an SSH-ready template (for example `corevelos-base`, `corevelos-docker`,
 `corevelos-opencode`, or `corevelos-codex-cli`); guests have no Linux password login — see the
 [SSH Access guide](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md).
 
@@ -82,7 +95,7 @@ VS Code remote configuration:
 
 ## Agent Skills (`SEP-2640` + fallback)
 
-This server bundles and serves all 11 canonical Corevelos [Agent Skills](https://agentskills.io) (including `corevelos-databases`) directly over MCP:
+This server bundles and serves all 14 canonical Corevelos [Agent Skills](https://agentskills.io) (including `corevelos-databases` and `corevelos-ssh`) directly over MCP:
 - **Native `SEP-2640` (`io.modelcontextprotocol/skills`):** advertises `capabilities.resources` and `capabilities.extensions["io.modelcontextprotocol/skills"]`, implements `skills/list` and `skills/get` (verbatim YAML frontmatter + exact UTF-8 byte sizes and lowercase `sha256:{hex}` digests), and serves every file over `skill://<name>/<path>` via `resources/read`.
 - **Fallback tools:** exposes read-only `list_skills` and `get_skill` tools for MCP hosts that do not yet support `SEP-2640`.
 - **Standalone install:** `npx skills add Corevelos/skills` or `corevelos skills install`.

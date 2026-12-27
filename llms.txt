@@ -2,7 +2,10 @@
 
 - [Local bridge and remote configuration](README.md)
 - [Remote registry metadata](server.json)
+- [Direct SSH over WebSocket and SSH audit](https://github.com/Corevelos/Corevelos/blob/main/docs/ssh.md)
 - [Private vulnerability reporting](SECURITY.md)
 - [Corevelos control plane (GitHub)](https://github.com/Corevelos/Corevelos)
 - [Corevelos MicroVM runtime (GitHub)](https://github.com/Corevelos/Corevelos-runtime)
 - [Corevelos website & docs](https://corevelos.com/docs/sdk-cli)
+
+SSH tools (`create_ssh_token`, `list_ssh_tokens`, `revoke_ssh_token`, `revoke_all_ssh_tokens`, `add_ssh_key`, `list_ssh_keys`, `revoke_ssh_key`, `revoke_all_ssh_keys`, `ssh_audit`) use direct SSH over WebSocket through CubeProxy only; the legacy SSH gateway is gone. Usernames come from the API (`root` in default OSS mode, non-root `corevelos` on managed cloud), and `ssh_audit` reports active sessions, recent auth events, and failed-login alerts.
