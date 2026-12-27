@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0 (2026-12-27)
+
+- Added read-only `ssh_audit` tool (`GET /api/v1/sandboxes/{id}/ssh-audit`) returning the validated SSH audit snapshot; tool catalog is now 67 tools.
+- Removed legacy `gateway` projection/fields from `list_ssh_tokens`/`list_ssh_keys` and updated all SSH tool descriptions and MCP instructions for direct-WS-only access: API-provided username (`root` OSS / non-root `corevelos` managed cloud with passwordless sudo and root login disabled), account `.ssh/authorized_keys`, optional per-sandbox `hostKey` pinning, revocation terminating active guest sshd sessions, and expiry only blocking new logins.
+- Bundled `corevelos-ssh` Agent Skill (14 skills / 27 files); README/llms/server.json updated (server.json description shortened for the MCP registry limit).
+- Bumped server/headers to `corevelos-mcp/1.10.0`.
+
 ## 1.9.1 (2026-12-26)
 
 - `create_ssh_token` and `add_ssh_key` now surface the optional per-sandbox `hostKey` (SSH host public key returned on first grant) in their responses and tool descriptions, so MCP clients can pin it in `known_hosts`.
